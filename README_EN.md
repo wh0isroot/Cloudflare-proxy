@@ -53,6 +53,7 @@ Obfuscation cannot protect credentials embedded in a script. Keep configured fil
 |----------|-------------|---------|---------|
 | `PROXYIP` / `proxyip` / `proxyIP` | Proxy server IP list | `ProxyIP.CMLiussss.net` | `ip1,ip2,ip3` |
 | `SUB_PATH` / `subpath` | Subscription path | Current UUID | `sub` |
+| `DISABLE_TOP50` | Set to `true` to skip the remote list and keep only the main Worker's original endpoints | `false` | `true` |
 | `DISABLE_TROJAN` / `CLOSE_TROJAN` | disable trojan, set true disable, false enble | `false` | Default setting enabled|
 
 ## Deployment Steps
@@ -94,6 +95,10 @@ Copy the **Surge 订阅** link from the subscription page and install the profil
 | `snippets.js`, `trojan.js`, `xhttp/xhttp.js` | `https://your.domain/sub/<UUID>?format=surge` (use the custom subscription path for Trojan if set) |
 
 To keep your own rules, change `format=surge` to `format=surge-list` and use the URL as a group's `policy-path`. The standard subscription URL detects Surge and still defaults to Base64 for other clients. Keep subscription URLs private.
+
+The main Worker keeps the names and order of the 10 original endpoints in Surge and Base64 subscriptions. It then appends valid entries from every region in the [Top 50](https://raw.githubusercontent.com/LancelotRar/best-cf-ips/main/best-cf-ip-scanned-top50.txt) in ranking order, skipping duplicate IP and port pairs. With 50 unique additions and both protocols enabled, you get 60 VLESS and 60 Trojan entries. After deploying the update, refresh your existing subscription URL.
+
+Region labels such as `SG-Top01` come from the ranking and do not guarantee an exit location. The list leaves `PROXYIP` unchanged. The Worker requests only the public file without forwarding your subscription URL or credentials. If the request fails, exceeds three seconds or yields no valid entries, the Worker returns the original nodes.
 
 [VLESS](https://manual.nssurge.com/policies/vless.html), including XHTTP, requires Surge iOS 6.0+ or Mac 6.12+. Keep [Trojan](https://manual.nssurge.com/policies/trojan.html) enabled on the main Worker for older clients. The separate `shadowsocks.js` uses a WebSocket plugin and has no Surge subscription.
 

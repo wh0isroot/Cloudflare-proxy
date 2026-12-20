@@ -20,6 +20,11 @@ const requirement = '#!REQUIREMENT CORE_VERSION>=6012000 ';
 const dist = process.argv.includes('--dist');
 const root = new URL(dist ? '../dist/' : '../', import.meta.url);
 
+// Keep tests offline and independent of the live ranking.
+test.beforeEach(t => {
+    t.mock.method(globalThis, 'fetch', async () => new Response(''));
+});
+
 async function load(file, cdns, configure = true) {
     let source = await readFile(new URL(file, root), 'utf8');
     if (dist) {
@@ -136,6 +141,82 @@ for (const [file, types] of [
         });
     }
 }
+
+test('Top 50 appends all regions after the original policies in every subscription format', async () => {
+    const get = await load('_worker.js');
+    const path = '/' + env.SUB_PATH;
+    const original = await (await get(path + '?format=surge-list', { ...env, DISABLE_TOP50: 'true' })).text();
+    assert.equal(original.split('\n').length, 20);
+    await get('/health');
+    await get('/?password=' + env.PASSWORD);
+    await get('/wrong?format=surge');
+    assert.equal(fetch.mock.callCount(), 0);
+
+    const feed = Array.from({ length: 50 }, (_, i) =>
+        '104.18.1.' + (i + 1) + ':443#' + (i < 29 ? 'SG 🇸🇬' : 'US 🇺🇸'));
+    fetch.mock.mockImplementation(async () => new Response('# ranking\r\n' + feed.join('\r\n')));
+    const profile = await (await get(path + '?format=surge&password=unused')).text();
+    const [source, init] = fetch.mock.calls[0].arguments;
+    assert.equal(source, 'https://raw.githubusercontent.com/LancelotRar/best-cf-ips/main/best-cf-ip-scanned-top50.txt');
+    assert.equal(init.headers, undefined);
+    assert.equal(init.redirect, 'manual');
+    assert.ok(init.signal instanceof AbortSignal);
+
+    const list = await (await get(path + '?format=surge-list')).text();
+    assert.equal(policies(profile).join('\n').replaceAll(requirement, ''), list);
+    const lines = list.split('\n');
+    assert.equal(lines.length, 120);
+    assert.equal(lines.slice(0, 20).join('\n'), original);
+    assert.equal(new Set(lines.map(line => line.split(' = ')[0])).size, 120);
+    assert.match(lines[20], /^11 SG-Top01-vless = vless, 104\.18\.1\.1, 443,/);
+    assert.match(lines[49], /^40 US-Top30-vless = vless, 104\.18\.1\.30, 443,/);
+    assert.match(lines[119], /^60 US-Top50-trojan = trojan, 104\.18\.1\.50, 443,/);
+    const raw = Buffer.from(await (await get(path)).text(), 'base64').toString().split('\n');
+    assert.equal(raw.length, 120);
+    assert.equal(new Set(raw.slice(20).map(uri => new URL(uri).hash)).size, 100);
+    for (const [i, uri] of raw.entries()) {
+        const entry = new URL(uri);
+        assert.ok(lines[i].includes(' = ' + entry.protocol.slice(0, -1) + ', ' + entry.hostname + ', ' + entry.port + ','));
+    }
+    const onlyVless = await (await get(path + '?format=surge-list', { ...env, DISABLE_TROJAN: true })).text();
+    assert.equal(onlyVless.split('\n').length, 60);
+    assert.doesNotMatch(onlyVless, /trojan/);
+});
+
+test('Top 50 deduplicates host and port, rejects unsafe rows and caps the list', async () => {
+    const get = await load('_worker.js', ['104.18.1.1#US']);
+    const path = '/' + env.SUB_PATH + '?format=surge-list';
+    const rows = [
+        '104.18.1.1:443#US', '104.18.1.1:8443#jp 🇯🇵', '104.18.1.1:8443#SG',
+        '300.0.0.1:443#NL', '127.0.0.1:443#US', '10.1.2.3:443#US', '169.254.169.254:80#NL',
+        '192.168.1.1:443#US', '172.16.0.5:443#US', '104.18.0.1:65536#NL', '104.18.0.2:0#NL',
+        'host.example:443#SG', '104.18.1.3:443#NL injected words', '[Rule]', 'FINAL,DIRECT',
+    ];
+    const options = { ...env, DISABLE_TROJAN: 'true' };
+    fetch.mock.mockImplementation(async () => new Response(rows.join('\n')));
+    const list = await (await get(path, options)).text();
+    assert.equal(list.split('\n').length, 3);
+    assert.match(list, /JP-Top01-vless = vless, 104\.18\.1\.1, 8443,/);
+    assert.match(list, /NL-Top02-vless = vless, 104\.18\.1\.3, 443,/);
+    assert.doesNotMatch(list, /injected|Rule|FINAL|DIRECT/);
+    rows.push(...Array.from({ length: 60 }, (_, i) => '104.17.1.' + (i + 1) + ':443#DE'));
+    assert.equal((await (await get(path, options)).text()).split('\n').length, 51);
+});
+
+test('Worker retains the original subscription when the feed is unavailable or invalid', async () => {
+    const get = await load('_worker.js');
+    const path = '/' + env.SUB_PATH + '?format=surge';
+    const original = await (await get(path, { ...env, DISABLE_TOP50: true })).text();
+    for (const result of [
+        () => { throw new Error('offline'); },
+        () => new Response('104.18.1.1:443#US', { status: 503 }),
+        () => new Response('104.18.1.1:443#US\n' + 'x'.repeat(16384)),
+        () => new Response('<html>error</html>'),
+    ]) {
+        fetch.mock.mockImplementation(result);
+        assert.equal(await (await get(path)).text(), original);
+    }
+});
 
 test('Worker health and login pages do not depend on proxy initialization', async () => {
     const get = await load('_worker.js');

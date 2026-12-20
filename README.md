@@ -61,6 +61,7 @@ npm run build
 |--------|------|--------|------|
 | `PROXYIP`或`proxyip`或`proxyIP` | 代理服务器IP列表 | `ProxyIP.CMLiussss.net` | `tw.tp81.netlib.re` |
 | `SUB_PATH`或`subpath` | 订阅路径 | 当前 UUID | `sub` |
+| `DISABLE_TOP50` | 设为 `true` 只使用主 Worker 的原有入口，跳过远程列表 | `false` | `true` |
 | `DISABLE_TROJAN`或`CLOSE_TROJAN` | 是否关闭Trojan协议，true关闭，false开启 | `false` | 默认开启 |
 
 ## 部署步骤
@@ -100,6 +101,10 @@ npm run build
 | `snippets.js`、`trojan.js`、`xhttp/xhttp.js` | `https://你的域名/sub/<UUID>?format=surge`，如自定义了 Trojan 订阅路径，请替换 UUID |
 
 已有自己的配置时，把链接中的 `format=surge` 改为 `format=surge-list`，即可在策略组的 `policy-path` 中仅订阅节点。通用订阅地址会自动识别 Surge，其他客户端默认仍使用 Base64。请妥善保管订阅链接。
+
+主 Worker 生成 Surge 和 Base64 订阅时，会保留原有 10 个入口的名称和顺序，再按 [Top 50](https://raw.githubusercontent.com/LancelotRar/best-cf-ips/main/best-cf-ip-scanned-top50.txt) 的顺序追加所有地区的有效入口。相同 IP 和端口只追加一次。列表完整时，VLESS 和 Trojan 各有 60 条配置。更新 Worker 后，刷新原订阅链接即可。
+
+新增名称中的地区代码来自榜单，例如 `SG-Top01`。它不保证实际出口地区，也不会更改 `PROXYIP`。Worker 只向上游请求公开列表，不转发订阅链接或凭据。若读取失败、超过 3 秒或没有有效条目，仍会返回原有节点。
 
 [VLESS](https://manual.nssurge.com/policies/vless.html)（含 XHTTP）需要 Surge iOS 6.0 或 Mac 6.12 及以上版本。旧版客户端可使用主 Worker 的 [Trojan](https://manual.nssurge.com/policies/trojan.html) 节点，请保持 Trojan 开启。独立的 `shadowsocks.js` 使用 WebSocket 插件，未提供 Surge 订阅。
 

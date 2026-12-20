@@ -1,5 +1,6 @@
 // 在 Worker Secrets 中设置 UUID 和主页登录密码 PASSWORD
 // SUB_PATH | subpath  订阅token
+// DISABLE_TOP50 | 设置为 true 时只使用内置入口
 // DISABLE_TROJAN | 是否关闭tro-jan协议, 设置为true时关闭，false开启，默认开启 
 // DISABLE_ECH | disable_ech  是否在订阅中关闭ECH, 设置为true时关闭，false开启，默认开启
 // ECH | ech  自定义ECH配置来源, 格式: 配置域名+DoH服务器, 默认使用 cloudflare-ech.com+https://dns.alidns.com/dns-query
@@ -236,7 +237,66 @@ FINAL,Cloudflare
 `;
 }
 
-function subscription(request, url, env, id, trojanDisabled) {
+const top50URL = 'https://raw.githubusercontent.com/LancelotRar/best-cf-ips/main/best-cf-ip-scanned-top50.txt';
+
+// 只缓存公开列表。不要向第三方转发订阅请求的 URL、请求头或凭据。
+async function fetchTop50() {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 3000);
+    try {
+        const response = await fetch(top50URL, {
+            signal: controller.signal,
+            redirect: 'manual',
+            cf: { cacheTtlByStatus: { '200': 900 } },
+        });
+        if (response.status !== 200 || !response.body) return '';
+        // 正常文件约 1.4 KB。即使没有 Content-Length 也要限制读取量。
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let size = 0, text = '';
+        while (true) {
+            const { done, value } = await reader.read();
+            if (done) return text + decoder.decode();
+            size += value.byteLength;
+            if (size > 16384) {
+                await reader.cancel();
+                return '';
+            }
+            text += decoder.decode(value, { stream: true });
+        }
+    } catch {
+        return '';
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
+function parseTop50(text, builtins) {
+    const seen = new Set(builtins.map(({ host, port }) => `${host}:${port}`));
+    const nodes = [];
+    for (const line of text.split(/\r?\n/)) {
+        // 仅提取 IPv4、端口、两位国家代码，忽略旗帜和其他自由文本。
+        const match = /^((?:\d{1,3}\.){3}\d{1,3}):(\d{1,5})#([a-z]{2})(?:\s+.*)?$/i.exec(line.trim());
+        if (!match) continue;
+        const [, host, rawPort, country] = match;
+        const port = Number(rawPort);
+        const key = `${host}:${port}`;
+        if (!port || port > 65535 || seen.has(key)) continue;
+        const octets = host.split('.').map(Number);
+        if (octets.join('.') !== host || octets.some(n => n > 255)) continue;
+        const [a, b] = octets;
+        if (a === 0 || a === 10 || a === 127 || a >= 224 ||
+            (a === 100 && b >= 64 && b <= 127) || (a === 169 && b === 254) ||
+            (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168)) continue;
+        seen.add(key);
+        const rank = String(nodes.length + 1).padStart(2, '0');
+        nodes.push({ host, port, label: `${country.toUpperCase()}-Top${rank}` });
+        if (nodes.length === 50) break;
+    }
+    return nodes;
+}
+
+async function subscription(request, url, env, id, trojanDisabled) {
     const format = subscriptionFormat(request, url);
     const surge = format === 'surge' || format === 'surge-list';
     const domain = url.hostname;
@@ -247,9 +307,10 @@ function subscription(request, url, env, id, trojanDisabled) {
         const [host, port] = address.split(/:(?!.*\])/);
         return { host, port: parseInt(port, 10) || 443, label: label || 'Workers' };
     });
+    const extra = /^(true|1)$/i.test(env.DISABLE_TOP50) ? [] : parseTop50(await fetchTop50(), nodes);
     const ech = (env.ECH || env.ech || '').trim() || 'cloudflare-ech.com+https://dns.alidns.com/dns-query';
     const echParam = disableech ? '' : `&ech=${ech}`;
-    const links = protocols.flatMap(type => nodes.map(({host, port, label}, i) => {
+    const formatNodes = (entries, offset) => protocols.flatMap(type => entries.map(({host, port, label}, i) => {
         const name = `${label}-${type}`;
         if (surge) {
             // 旧版 Surge 将带版本条件的行视作注释，仍可使用 Trojan。
@@ -258,11 +319,12 @@ function subscription(request, url, env, id, trojanDisabled) {
             const auth = type === VLS ? `username=${id}, tls=true` : `password=${id}`;
             const title = name.replace(/[=,;#/"\r\n]/g, '-');
             const server = host.replace(/^\[|\]$/g, '');
-            return `${requirement}${i + 1} ${title} = ${type}, ${server}, ${port}, ${auth}, sni=${domain}, ws=true, ws-path=/?ed=2560, ws-headers=Host:${domain}`;
+            return `${requirement}${offset + i + 1} ${title} = ${type}, ${server}, ${port}, ${auth}, sni=${domain}, ws=true, ws-path=/?ed=2560, ws-headers=Host:${domain}`;
         }
         const encryption = type === VLS ? 'encryption=none&' : '';
         return `${type}://${id}@${host}:${port}?${encryption}security=tls&sni=${domain}&fp=firefox&allowInsecure=0&type=ws&host=${domain}&path=%2F%3Fed%3D2560${echParam}#${name}`;
-    })).join('\n');
+    }));
+    const links = formatNodes(nodes, 0).concat(formatNodes(extra, nodes.length)).join('\n');
 
     let body = links;
     if (format === 'surge') body = surgeProfile(`https://${url.host}${url.pathname}?format=surge`, links);
@@ -361,7 +423,7 @@ export default {
                 }
                 
                 if (url.pathname.toLowerCase().includes(`/${token.toLowerCase()}`)) {
-                    return subscription(request, url, env, id, trojanDisabled);
+                    return await subscription(request, url, env, id, trojanDisabled);
                 }
             }
             return new Response('Not Found', { status: 404 });
