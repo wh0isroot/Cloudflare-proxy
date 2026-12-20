@@ -5,7 +5,7 @@
 // DISABLE_ECH | disable_ech  是否在订阅中关闭ECH, 设置为true时关闭，false开启，默认开启
 // ECH | ech  自定义ECH配置来源, 格式: 配置域名+DoH服务器, 默认使用 cloudflare-ech.com+https://dns.alidns.com/dns-query
 
-let connect = (await import(atob('Y2xvdWRmbGFyZTpzb2NrZXRz'))).connect;
+import { connect } from 'cloudflare:sockets';
 
 let password = '123456';  // 主页登录密码,建议修改或添加 PASSWORD环境变量
 let relayIP = 'ProxyIP.CMLiussss.net';  // pro-xyip，格式：ip、域名、ip:port、域名:port等,没填写port，默认使用443
@@ -291,20 +291,23 @@ export default {
 	 */
     async fetch(request, env, ctx) {
         try {
+            const url = new URL(request.url);
+            const pathname = url.pathname;
+            if (pathname === '/health') {
+                return new Response('{"ok":true}', {
+                    headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
+                });
+            }
 
             const envRelay = env['PR' + 'OXYIP'] || env['pr' + 'oxyip'] || env['pr' + 'oxyIP'];
             if (envRelay) {
                 const servers = envRelay.split(',').map(s => s.trim());
                 relayIP = servers[0]; 
             }
-            password = env.PASSWORD || env.PASSWD || env.password || password;
             const id = userID(env);
             const token = env.SUB_PATH || env.subpath || (subPath === 'link' || !subPath ? id : subPath);
             const trojanDisabled = /^(true|1)$/i.test(env.DISABLE_TROJAN ?? env.CLOSE_TROJAN ?? disabletro);
             disableech = env['DISABLE_E' + 'CH'] || env['disable_e' + 'ch'] || disableech;
-            
-            const url = new URL(request.url);
-            const pathname = url.pathname;
             
             let pathRelayIP = null;
             if (pathname.startsWith('/pr'+'oxyip=')) {
@@ -326,9 +329,6 @@ export default {
             }
 
             // ==================== TG 代理路由 ====================
-            if (pathname === '/health') {
-                return new Response('{"ok":true}', { headers: { 'content-type': 'application/json; charset=utf-8' } });
-            }
             if (pathname === '/api/v1/session') {
                 return await sessApi(request, env);
             }
@@ -349,11 +349,13 @@ export default {
                 const customRelayIP = wsPathRelayIP || url.searchParams.get('pr'+'oxyip') || request.headers.get('pr'+'oxyip');
                 return await handleVlsRequest(request, customRelayIP, id, trojanDisabled);
             } else if (request.method === 'GET') {
-                if (url.pathname === '/') {
-                    // TG桌面客户端内置代理页(仅当 ?bridge= 携带有效签名时返回)
-                    const gateResp = await gatePage(request, env, url);
-                    if (gateResp) return gateResp;
-                    return getHomePage(request, env, token);
+                if (pathname === '/') {
+                    // 普通首页和登录请求无需初始化 TG 代理。
+                    if (url.searchParams.has('bridge')) {
+                        const gateResp = await gatePage(request, env, url);
+                        if (gateResp) return gateResp;
+                    }
+                    return getHomePage(url, env, token);
                 }
                 
                 if (url.pathname.toLowerCase().includes(`/${token.toLowerCase()}`)) {
@@ -1753,24 +1755,15 @@ async function gatePage(request, env, url) {
   });
 }
 
-/**
- * 
- * @param {import("@cloudflare/workers-types").Request} request
- */
-function getHomePage(request, env, token) {
-	const url = new URL(request.url).host;
-	const baseUrl = `https://${url}`;
-	const urlObj = new URL(request.url);
-	const providedPassword = urlObj.searchParams.get('password');
-	const authKey = normHex(env?.SECRET || userID(env));
-	if (providedPassword) {
-		if (providedPassword === password) {
-			return getMainPageContent(url, baseUrl, authKey, token);
-		} else {
-			return getLoginPage(url, baseUrl, true);
-		}
-	}
-	return getLoginPage(url, baseUrl, false);
+function getHomePage(url, env, token) {
+    const baseUrl = `https://${url.host}`;
+    const providedPassword = url.searchParams.get('password');
+    const sitePassword = env.PASSWORD || env.PASSWD || env.password || password;
+    if (!providedPassword || providedPassword !== sitePassword) {
+        return getLoginPage(url.host, baseUrl, Boolean(providedPassword));
+    }
+    const authKey = normHex(env.SECRET || userID(env));
+    return getMainPageContent(url.host, baseUrl, authKey, token);
 }
 
 

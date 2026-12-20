@@ -57,11 +57,14 @@ High-performance VLESS+trojan proxy service based on Cloudflare Workers
 
 4. **Configure Environment Variables**
    - Find "Settings" → "Variables" in Worker settings
-   - Add required environment variables and bind custom domain
+   - Set your own `PASSWORD` and `UUID` to replace the public defaults
    - Click "Save"
 
-5. **Access Custom Domain**
-   - Enter login password to access homepage and view subscription links
+5. **Bind and verify the custom domain**
+   - In your Worker, go to Settings → Domains & Routes → Add → [Custom Domain](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/) and enter an unused subdomain. Cloudflare creates the DNS record.
+   - Open `https://your.domain/health`. Once it returns `{"ok":true}`, visit the homepage and sign in.
+   - For [522](https://developers.cloudflare.com/support/troubleshooting/http-status-codes/cloudflare-5xx-errors/error-522/), compare the same `/health` path on the `workers.dev` URL if enabled. If that works, confirm the custom domain points to this Worker and check for higher-priority routes to other Workers.
+   - For [1101](https://developers.cloudflare.com/workers/observability/errors/), look up the failed request under [Observability](https://developers.cloudflare.com/workers/observability/logs/workers-logs/) in your Worker. Redact subscription URLs and credentials before sharing logs.
 
 ## Surge subscriptions
 

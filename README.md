@@ -63,11 +63,14 @@ pages部署视频教程：https://www.youtube.com/watch?v=kNi6OwJ_e5k
 
 4. **配置环境变量**
    - 在 Worker 设置中找到 "Settings" → "Variables"
-   - 添加所需的环境变量并绑定自定义域名
+   - 设置自己的 `PASSWORD` 和 `UUID`，不要沿用公开的默认值
    - 点击 "Save"
 
-5. **访问自定义域名**
-   - 输入登录密码进入主页查看相关订阅链接
+5. **绑定并验证自定义域名**
+   - 选择该 Worker → Settings → Domains & Routes → Add → [Custom Domain](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/)，填写一个空闲子域名。Cloudflare 会自动配置 DNS。
+   - 打开 `https://你的域名/health`，确认显示 `{"ok":true}` 后，访问首页并登录。
+   - 如果自定义域名返回 [522](https://developers.cloudflare.com/support/troubleshooting/http-status-codes/cloudflare-5xx-errors/error-522/)，可用已启用的 `workers.dev` 地址访问同一个 `/health`。若默认地址正常，请确认自定义域名绑定到当前 Worker，并检查是否有其他 Worker 的路由优先匹配该域名。
+   - 如果返回 [1101](https://developers.cloudflare.com/workers/observability/errors/)，在该 Worker 的 [Observability](https://developers.cloudflare.com/workers/observability/logs/workers-logs/) 中查看对应请求的异常。分享日志前请隐藏订阅地址和凭据。
 
 ## Surge 订阅
 

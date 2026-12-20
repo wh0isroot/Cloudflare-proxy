@@ -106,6 +106,23 @@ for (const [file, types] of [
     }
 }
 
+test('Worker health and login pages do not depend on proxy initialization', async () => {
+    const get = await load('_worker.js');
+    const health = await get('/health', { get PROXYIP() { throw Error('Unexpected proxy config access'); } });
+    assert.equal(health.status, 200);
+    assert.deepEqual(await health.json(), { ok: true });
+    assert.equal(health.headers.get('cache-control'), 'no-store');
+
+    let secretReads = 0;
+    const bindings = { ...env, get SECRET() { secretReads++; return id; } };
+    assert.match(await (await get('/', bindings)).text(), /Cloudflare Service - 登录/);
+    assert.match(await (await get('/?password=wrong', bindings)).text(), /密码错误/);
+    assert.equal(secretReads, 0);
+    assert.match(await (await get('/?bridge=invalid', bindings)).text(), /Cloudflare Service - 登录/);
+    assert.match(await (await get('/?password=' + env.PASSWORD, bindings)).text(), /Surge 订阅/);
+    assert.doesNotMatch(await (await get('/?password=' + env.PASSWORD, {})).text(), /Surge 订阅/);
+});
+
 test('Worker respects credentials, subscription paths and Trojan flags per request', async () => {
     const get = await load('_worker.js');
     assert.doesNotMatch(await (await get('/?password=wrong')).text(), /format=surge/);
