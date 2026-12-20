@@ -37,7 +37,9 @@ npm ci
 npm run build
 ```
 
-脚本用 Terser 压缩代码并重命名内部标识符，保留 Cloudflare 接口和网页按钮使用的函数名。5 个文件按原目录结构输出到 `dist/`，不生成源码映射。可用 `npm test` 运行源码和混淆版的 HTTP 测试。
+脚本先用 Terser 压缩代码并重命名内部标识符，再对 `proxy`、`Surge`、`VLESS`、`Trojan` 等关键词及其大小写变体做 Unicode 转义。完整词表见 [构建脚本](scripts/build.mjs)。转义只作用于 `dist/` 中的 5 个 JavaScript 文件，运行时的环境变量名、订阅链接、客户端配置和页面文字保持原样。
+
+构建保留原目录结构，不生成源码映射。可用 `npm test` 运行源码和混淆版的 HTTP 测试，并检查生成文件中的关键词。
 
 - **主 Worker** 使用 `dist/_worker.js`。在 [Worker Secrets](https://developers.cloudflare.com/workers/configuration/secrets/) 中设置自己的 `UUID` 和 `PASSWORD`。如果之前使用公开默认值，请换新凭据并更新客户端订阅。
 - **独立脚本** 任选 `dist/snippets.js`、`dist/trojan.js`、`dist/shadowsocks.js` 或 `dist/xhttp/xhttp.js`。复制到部署编辑器后，将唯一的 `REPLACE_WITH_UUID` 替换为自己的随机小写 UUID。可用 `node -p "crypto.randomUUID()"` 在本地生成。

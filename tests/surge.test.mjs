@@ -17,10 +17,15 @@ const origin = 'https://edge.example';
 const id = '2c25e101-12d7-4c58-9d1a-ac62797d0807';
 const env = { UUID: id, SUB_PATH: 'private/link', PASSWORD: 'demo-password' };
 const requirement = '#!REQUIREMENT CORE_VERSION>=6012000 ';
-const root = new URL(process.argv.includes('--dist') ? '../dist/' : '../', import.meta.url);
+const dist = process.argv.includes('--dist');
+const root = new URL(dist ? '../dist/' : '../', import.meta.url);
 
 async function load(file, cdns, configure = true) {
     let source = await readFile(new URL(file, root), 'utf8');
+    if (dist) {
+        assert.doesNotMatch(source, /proxy|proxies|surge|vless|trojan|socks|xhttp|clash|sing-?box|v2ray|代理|订阅|节点/i,
+            file + ' contains an unescaped keyword');
+    }
     if (file !== '_worker.js') {
         assert.equal(source.split('REPLACE_WITH_UUID').length, 2, file + ' needs one UUID placeholder');
         if (configure) source = source.replace('REPLACE_WITH_UUID', id);

@@ -29,7 +29,9 @@ npm ci
 npm run build
 ```
 
-Terser compresses the code and renames internal identifiers while preserving Cloudflare APIs and HTML event handlers. The five scripts keep their directory structure under `dist/`. The build produces no source maps. Run `npm test` to exercise the HTTP routes in both source and built scripts.
+After Terser compresses the code and renames internal identifiers, the [build script](scripts/build.mjs) uses Unicode escapes for terms such as `proxy`, `Surge`, `VLESS` and `Trojan` in any letter case. This affects only the five generated JavaScript files under `dist/`. Environment variable names, subscription links, client profiles and page text retain their original values at runtime.
+
+The build preserves the directory structure and produces no source maps. Run `npm test` to exercise the HTTP routes in both source and built scripts and check keyword escaping in the output.
 
 - **Main Worker** — Deploy `dist/_worker.js` and configure `UUID` and `PASSWORD` as [Worker Secrets](https://developers.cloudflare.com/workers/configuration/secrets/). If you used the old public defaults, rotate them and update your clients.
 - **Standalone scripts** — Choose `dist/snippets.js`, `dist/trojan.js`, `dist/shadowsocks.js` or `dist/xhttp/xhttp.js`. Replace the single `REPLACE_WITH_UUID` in the deployment editor with a random lowercase UUID. Generate one locally with `node -p "crypto.randomUUID()"`.
