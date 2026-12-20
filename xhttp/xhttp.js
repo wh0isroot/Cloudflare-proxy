@@ -3,7 +3,7 @@
 import { connect } from 'cloudflare:sockets'
 
 const proxyIP = '13.230.34.30';  // proxyIP 用于访问cf cdn网站，例如chatgpt
-const yourUUID = '5dc15e15-f285-4a9d-959b-0e4fbdd77b63'; // UUID
+const yourUUID = 'REPLACE_WITH_UUID'; // 部署前在生成的脚本中替换
 
 let cfip = [ 
     'mfa.gov.ua', 'saas.sin.fan', 'store.ubi.com','cf.130519.xyz','cf.008500.xyz', 
@@ -659,6 +659,9 @@ function subscription(request, url, cfg) {
 
 export default {
     async fetch(request) {
+        if (!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(yourUUID)) {
+            return new Response('Configure UUID', { status: 503 })
+        }
         const url = new URL(request.url)
         let customProxyIP = proxyIP;
         let pathProxyIP = null;

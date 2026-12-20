@@ -17,13 +17,16 @@ const origin = 'https://edge.example';
 const id = '2c25e101-12d7-4c58-9d1a-ac62797d0807';
 const env = { UUID: id, SUB_PATH: 'private/link', PASSWORD: 'demo-password' };
 const requirement = '#!REQUIREMENT CORE_VERSION>=6012000 ';
+const root = new URL(process.argv.includes('--dist') ? '../dist/' : '../', import.meta.url);
 
-async function load(file, cdns) {
-    let source = await readFile(new URL('../' + file, import.meta.url), 'utf8');
+async function load(file, cdns, configure = true) {
+    let source = await readFile(new URL(file, root), 'utf8');
+    if (file !== '_worker.js') {
+        assert.equal(source.split('REPLACE_WITH_UUID').length, 2, file + ' needs one UUID placeholder');
+        if (configure) source = source.replace('REPLACE_WITH_UUID', id);
+    }
     if (file !== '_worker.js') assert.ok(Buffer.byteLength(source) <= 32 * 1024, file + ' exceeds the Snippets limit');
-    // Substitute only the editable settings of the standalone scripts.
-    source = source.replace(/yourUUID = '[^']+'/, `yourUUID = '${id}'`);
-    if (cdns) source = source.replace(/let cfip = \[[\s\S]*?\];/, `let cfip = ${JSON.stringify(cdns)};`);
+    if (cdns) source = source.replace(/let cfip\s*=\s*\[[\s\S]*?\];/, 'let cfip = ' + JSON.stringify(cdns) + ';');
     const { default: worker } = await import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'));
     return (path, bindings = env, agent = 'test') =>
         worker.fetch(new Request(origin + path, { headers: { 'User-Agent': agent } }), bindings);
@@ -32,6 +35,29 @@ async function load(file, cdns) {
 function policies(profile) {
     return profile.split('[Proxy]\n')[1].split('\n\n[Proxy Group]')[0].split('\n');
 }
+
+test('Worker requires a UUID for subscriptions and a password for the dashboard', async () => {
+    const get = await load('_worker.js');
+    assert.equal((await get('/private/link', { SUB_PATH: 'private/link' })).status, 503);
+    assert.equal((await get('/?password=123456', { UUID: id })).status, 503);
+    assert.equal((await get('/health', {})).status, 200);
+});
+
+test('Unconfigured standalone scripts do not serve subscriptions', async () => {
+    for (const file of ['snippets.js', 'trojan.js', 'shadowsocks.js', 'xhttp/xhttp.js']) {
+        const get = await load(file, null, false);
+        assert.equal((await get('/sub/REPLACE_WITH_UUID')).status, 503, file);
+    }
+});
+
+test('Shadowsocks uses the configured UUID for its subscription and path', async () => {
+    const get = await load('shadowsocks.js');
+    const response = await get('/sub/' + id);
+    assert.equal(response.status, 200);
+    const links = Buffer.from(await response.text(), 'base64').toString();
+    assert.ok(links.startsWith('ss://' + btoa('none:' + id) + '@'));
+    assert.ok(links.includes('path%3D/' + id + '/'));
+});
 
 for (const [file, types] of [
     ['_worker.js', ['vless', 'trojan']],

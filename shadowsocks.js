@@ -1,13 +1,13 @@
-// 如需要使用环境变量,将462至468行取消注释
+// 如需环境变量，请参考 fetch 中的注释
 import { connect } from 'cloudflare:sockets';
 
 let subPath = 'link';     // 节点订阅路径,不修改将使用UUID作为订阅路径
-let proxyIP = 'proxy.xxxxxxxx.tk:50001';  // proxyIP 格式：ip、域名、ip:port、域名:port等,没填写port，默认使用443,也可以是socks5
-let password = '5dc15e15-f285-4a9d-959b-0e4fbdd77b63';  // 节点UUID
+let proxyIP = 'proxy.xxxxxxxx.tk:50001';  // IP 或域名，默认端口 443
+let password = 'REPLACE_WITH_UUID';  // 部署前在生成的脚本中替换
 let SSpath = '';          // 路径验证，为空则使用UUID作为验证路径
 
 // CF-CDN 
-let cfip = [ // 格式:优选域名:端口#备注名称、优选IP:端口#备注名称、[ipv6优选]:端口#备注名称、优选域名#备注 
+let cfip = [ // 域名或 IP:端口#备注
     'mfa.gov.ua#SG', 'saas.sin.fan#JP', 'store.ubi.com#SG','cf.130519.xyz#KR','cf.008500.xyz#HK', 
     'cf.090227.xyz#SG', 'cf.877774.xyz#HK','cdns.doon.eu.org#JP','sub.danfeng.eu.org#TW','cf.zhetengsha.eu.org#HK'
 ];  // 感谢各位大佬维护的优选域名
@@ -483,6 +483,9 @@ export default {
             // password = env.PASSWORD || env.password || env.uuid || env.UUID || password;
             // subPath = env.SUB_PATH || env.subpath || subPath;
             // SSpath = env.SSPATH || env.sspath || SSpath;
+            if (!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(password)) {
+                return new Response('Configure UUID', { status: 503 });
+            }
             if (subPath === 'link' || subPath === '') { subPath = password; }
             if (SSpath === '') { SSpath = password; }
             let validPath = `/${SSpath}`; 

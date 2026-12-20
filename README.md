@@ -28,20 +28,36 @@ pages部署视频教程：https://www.youtube.com/watch?v=kNi6OwJ_e5k
 - 📊 实时连接测试和状态监控
 - 📊 默认禁用speedtest测速
 
+## 生成混淆版
+
+使用 Node.js 24 在仓库根目录运行以下命令。
+
+```sh
+npm ci
+npm run build
+```
+
+脚本用 Terser 压缩代码并重命名内部标识符，保留 Cloudflare 接口和网页按钮使用的函数名。5 个文件按原目录结构输出到 `dist/`，不生成源码映射。可用 `npm test` 运行源码和混淆版的 HTTP 测试。
+
+- **主 Worker** 使用 `dist/_worker.js`。在 [Worker Secrets](https://developers.cloudflare.com/workers/configuration/secrets/) 中设置自己的 `UUID` 和 `PASSWORD`。如果之前使用公开默认值，请换新凭据并更新客户端订阅。
+- **独立脚本** 任选 `dist/snippets.js`、`dist/trojan.js`、`dist/shadowsocks.js` 或 `dist/xhttp/xhttp.js`。复制到部署编辑器后，将唯一的 `REPLACE_WITH_UUID` 替换为自己的随机小写 UUID。可用 `node -p "crypto.randomUUID()"` 在本地生成。
+
+混淆无法隐藏写入脚本的凭据。请勿分享替换后的文件或订阅链接。再次构建会覆盖 `dist/` 中的同名文件，该目录已加入 Git 忽略列表。
+
 ## 环境变量配置
 
 ### 必需变量
 
 | 变量名 | 描述 | 默认值 | 示例 |
 |--------|------|--------|------|
-| `PASSWORD` | 主页访问密码 | `123456` | `your_web_password` |
+| `PASSWORD` | 主页访问密码，未设置时无法登录 | 无 | 独立的强密码 |
+| `UUID` 或 `uuid` | 节点 UUID，未设置或格式错误时仅开放 `/health` | 无 | 随机生成的小写 UUID |
 
 ### workers可选变量
 
 | 变量名 | 描述 | 默认值 | 示例 |
 |--------|------|--------|------|
-| `UUID`或`AUTH`或`uuid` | 用户UUID | `5dc15e15-f285-4a9d-959b-0e4fbdd77b63` | `your-uuid` |
-| `PROXYIP`或`proxyip`或`proxyIP` | 代理服务器IP列表 | `13.230.34.30` | `tw.tp81.netlib.re` |
+| `PROXYIP`或`proxyip`或`proxyIP` | 代理服务器IP列表 | `ProxyIP.CMLiussss.net` | `tw.tp81.netlib.re` |
 | `SUB_PATH`或`subpath` | 订阅路径 | 当前 UUID | `sub` |
 | `DISABLE_TROJAN`或`CLOSE_TROJAN` | 是否关闭Trojan协议，true关闭，false开启 | `false` | 默认开启 |
 
@@ -58,12 +74,12 @@ pages部署视频教程：https://www.youtube.com/watch?v=kNi6OwJ_e5k
    - 输入 Worker 名称(不要带vless,proxy之类的关键词，建议默认)
 
 3. **上传代码**
-   - 将 `_worker.js` 文件内容复制到编辑器
+   - 将混淆版 `dist/_worker.js` 的全部内容复制到编辑器
    - 点击 右上角 "Deploy"
 
 4. **配置环境变量**
    - 在 Worker 设置中找到 "Settings" → "Variables"
-   - 设置自己的 `PASSWORD` 和 `UUID`，不要沿用公开的默认值
+   - 将 `PASSWORD` 和 `UUID` 分别添加为 Secret
    - 点击 "Save"
 
 5. **绑定并验证自定义域名**

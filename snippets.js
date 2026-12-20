@@ -1,7 +1,7 @@
 import { connect } from 'cloudflare:sockets';
 
 let proxyIP = 'proxy.xxxxxxxx.tk:50001';  // proxyIP，也可以是socks5或http
-let yourUUID = '93bf61d9-3796-44c2-9b3a-49210ece2585';  // UUID
+let yourUUID = 'REPLACE_WITH_UUID';  // 部署前在生成的脚本中替换
 
 // CDN 
 let cfip = [ // 格式:优选域名:端口#备注名称、优选IP:端口#备注名称、[ipv6优选]:端口#备注名称、优选域名#备注 
@@ -194,6 +194,9 @@ function subscription(request, url) {
 export default {
     async fetch(request, env, ctx) {
         try {
+            if (!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(yourUUID)) {
+                return new Response('Configure UUID', { status: 503 });
+            }
             const url = new URL(request.url);
             const pathname = url.pathname;
             let pathProxyIP = null;

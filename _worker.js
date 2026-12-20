@@ -1,15 +1,12 @@
-// 相关环境变量(都是可选的, 可以都不填)
+// 在 Worker Secrets 中设置 UUID 和主页登录密码 PASSWORD
 // SUB_PATH | subpath  订阅token
-// UUID     |    节点UU-ID
 // DISABLE_TROJAN | 是否关闭tro-jan协议, 设置为true时关闭，false开启，默认开启 
 // DISABLE_ECH | disable_ech  是否在订阅中关闭ECH, 设置为true时关闭，false开启，默认开启
 // ECH | ech  自定义ECH配置来源, 格式: 配置域名+DoH服务器, 默认使用 cloudflare-ech.com+https://dns.alidns.com/dns-query
 
 import { connect } from 'cloudflare:sockets';
 
-let password = '123456';  // 主页登录密码,建议修改或添加 PASSWORD环境变量
 let relayIP = 'ProxyIP.CMLiussss.net';  // pro-xyip，格式：ip、域名、ip:port、域名:port等,没填写port，默认使用443
-let mainID = 'f0ebd662-288e-42cd-b679-87c4b4f587e4'; // 节点UU-ID和TG代理的secret,建议修改或添加环境变量
 let subPath = 'link';     // 订阅token,不修改将使用通行UU-ID作为订阅路径
 let disabletro = false;  // 是否关闭tro-jan协议, 设置为true时关闭，false开启，默认开启 
 let disableech = true;  // 是否关闭ECH, 设置为true时关闭，false开启，默认关闭
@@ -278,8 +275,10 @@ function subscription(request, url, env, id, trojanDisabled) {
     });
 }
 
+const uuidPattern = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+
 function userID(env) {
-    return env.UUID || env.uuid || mainID;
+    return env.UUID || env.uuid;
 }
 
 export default {
@@ -299,12 +298,15 @@ export default {
                 });
             }
 
+            const id = userID(env);
+            if (!uuidPattern.test(id)) {
+                return new Response('Configure UUID', { status: 503, headers: { 'Cache-Control': 'no-store' } });
+            }
             const envRelay = env['PR' + 'OXYIP'] || env['pr' + 'oxyip'] || env['pr' + 'oxyIP'];
             if (envRelay) {
                 const servers = envRelay.split(',').map(s => s.trim());
                 relayIP = servers[0]; 
             }
-            const id = userID(env);
             const token = env.SUB_PATH || env.subpath || (subPath === 'link' || !subPath ? id : subPath);
             const trojanDisabled = /^(true|1)$/i.test(env.DISABLE_TROJAN ?? env.CLOSE_TROJAN ?? disabletro);
             disableech = env['DISABLE_E' + 'CH'] || env['disable_e' + 'ch'] || disableech;
@@ -1060,7 +1062,7 @@ const offeredProtos = (req) =>
 // 含短横线 → 纯 hex；其余格式原样返回（交给 keyFrom 校验）
 function normHex(v) {
   const str = String(v || '').trim().toLowerCase();
-  if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(str)) {
+  if (uuidPattern.test(str)) {
     return str.replace(/-/g, '');
   }
   return str;
@@ -1758,7 +1760,10 @@ async function gatePage(request, env, url) {
 function getHomePage(url, env, token) {
     const baseUrl = `https://${url.host}`;
     const providedPassword = url.searchParams.get('password');
-    const sitePassword = env.PASSWORD || env.PASSWD || env.password || password;
+    const sitePassword = env.PASSWORD || env.PASSWD || env.password;
+    if (!sitePassword?.trim()) {
+        return new Response('Configure PASSWORD', { status: 503, headers: { 'Cache-Control': 'no-store' } });
+    }
     if (!providedPassword || providedPassword !== sitePassword) {
         return getLoginPage(url.host, baseUrl, Boolean(providedPassword));
     }

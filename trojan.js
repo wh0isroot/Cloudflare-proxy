@@ -3,7 +3,7 @@ import { connect } from 'cloudflare:sockets';
 
 let subPath = 'link';     // 节点订阅路径,不修改将使用/sub/${UUID}作为订阅路径
 let proxyIP = '13.230.34.30';  // proxyIP
-let yourUUID = '5dc15e15-f285-4a9d-959b-0e4fbdd77b63'; // UUID
+let yourUUID = 'REPLACE_WITH_UUID';  // 部署前在生成的脚本中替换
 
 let cfip = [ 'mfa.gov.ua#SG','saas.sin.fan#HK','store.ubi.com#JP','cf.130519.xyz#KR','cf.008500.xyz#HK','cf.090227.xyz#SG','cf.877774.xyz#HK','cdns.doon.eu.org#JP','sub.danfeng.eu.org#TW','cf.zhetengsha.eu.org#HK'];
 
@@ -618,7 +618,10 @@ export default {
             // if (env.PROXYIP || env.proxyip || env.proxyIP) { const servers = (env.PROXYIP || env.proxyip || env.proxyIP).split(',').map(s => s.trim()); proxyIP = servers[0]; }
             // subPath = env.SUB_PATH || env.subpath || subPath;
             // yourUUID = env.UUID || env.uuid || yourUUID;
-			if (subPath === 'link' || subPath === '') { subPath = yourUUID; }
+            if (!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(yourUUID)) {
+                return new Response('Configure UUID', { status: 503 });
+            }
+            if (subPath === 'link' || subPath === '') { subPath = yourUUID; }
             const troHeader = 't' + 'r' + 'o' + 'j' + 'a' + 'n';
             const servers = proxyIP.split(',').map(s => s.trim());
             proxyIP = servers[0]; 

@@ -20,20 +20,36 @@ High-performance VLESS+trojan proxy service based on Cloudflare Workers
 - 📊 Real-time connection testing and status monitoring
 - 🎨 Modern responsive interface
 
+## Build obfuscated scripts
+
+Run these commands at the repository root with Node.js 24.
+
+```sh
+npm ci
+npm run build
+```
+
+Terser compresses the code and renames internal identifiers while preserving Cloudflare APIs and HTML event handlers. The five scripts keep their directory structure under `dist/`. The build produces no source maps. Run `npm test` to exercise the HTTP routes in both source and built scripts.
+
+- **Main Worker** — Deploy `dist/_worker.js` and configure `UUID` and `PASSWORD` as [Worker Secrets](https://developers.cloudflare.com/workers/configuration/secrets/). If you used the old public defaults, rotate them and update your clients.
+- **Standalone scripts** — Choose `dist/snippets.js`, `dist/trojan.js`, `dist/shadowsocks.js` or `dist/xhttp/xhttp.js`. Replace the single `REPLACE_WITH_UUID` in the deployment editor with a random lowercase UUID. Generate one locally with `node -p "crypto.randomUUID()"`.
+
+Obfuscation cannot protect credentials embedded in a script. Keep configured files and subscription URLs private. Each build overwrites the generated scripts in `dist/`, which Git ignores.
+
 ## Environment Variables
 
 ### Required Variables
 
 | Variable | Description | Default | Example |
 |----------|-------------|---------|---------|
-| `PASSWORD` | Homepage access password | `123456` | `your_web_password` |
+| `PASSWORD` | Required for dashboard login | None | A unique strong password |
+| `UUID` / `uuid` | Node UUID. Only `/health` is available if the UUID is missing or malformed. | None | A random lowercase UUID |
 
 ### Optional Variables
 
 | Variable | Description | Default | Example |
 |----------|-------------|---------|---------|
-| `UUID` / `AUTH` / `uuid` | User UUID | `5dc15e15-f285-4a9d-959b-0e4fbdd77b63` | `your-uuid-here` |
-| `PROXYIP` / `proxyip` / `proxyIP` | Proxy server IP list | `13.230.34.30` | `ip1,ip2,ip3` |
+| `PROXYIP` / `proxyip` / `proxyIP` | Proxy server IP list | `ProxyIP.CMLiussss.net` | `ip1,ip2,ip3` |
 | `SUB_PATH` / `subpath` | Subscription path | Current UUID | `sub` |
 | `DISABLE_TROJAN` / `CLOSE_TROJAN` | disable trojan, set true disable, false enble | `false` | Default setting enabled|
 
@@ -52,12 +68,12 @@ High-performance VLESS+trojan proxy service based on Cloudflare Workers
    - Enter Worker name (avoid keywords like vless, proxy, etc., recommend using default)
 
 3. **Upload Code**
-   - Copy `_worker.js` file content to editor
+   - Copy the contents of `dist/_worker.js` into the editor
    - Click "Deploy" in the top right corner
 
 4. **Configure Environment Variables**
    - Find "Settings" → "Variables" in Worker settings
-   - Set your own `PASSWORD` and `UUID` to replace the public defaults
+   - Add `PASSWORD` and `UUID` as separate secrets
    - Click "Save"
 
 5. **Bind and verify the custom domain**
